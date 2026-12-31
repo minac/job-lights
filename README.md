@@ -69,3 +69,7 @@ The window is the only part without tests. `src/main.rs` only draws what the lib
 To change the icon, edit `packaging/icon/icon.svg` (or copy `icon-b.svg` or `icon-c.svg` over it), then run `packaging/icon/build-icon.sh`. It needs `rsvg-convert` (`brew install librsvg`).
 
 To save a screenshot without the macOS screen-recording permission, run the binary with `JOB_LIGHTS_SCREENSHOT=/path/shot.png`. The app saves one frame after the first load, then quits. With `JOB_LIGHTS_DEMO=1` too, that's how `docs/screenshot.png` is made.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
