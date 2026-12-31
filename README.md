@@ -4,7 +4,7 @@ A small macOS Dock app that shows a traffic light for the last run of each sched
 
 ![Job lights window](docs/screenshot.png)
 
-Each row has a **Copy prompt** button. It copies a prompt for Claude Code with the job's config path, log paths, ledger lines and last result, so Claude can read the logs and say whether the job works.
+Each row has a **Copy prompt** button. It copies a prompt for Claude Code with the job's config path, log paths, ledger lines and last result, so Claude can read the logs and say whether the job works. Command arguments named like a secret (`--token`, `--api-key=`, `--password`) show as `<hidden>`, and ledger lines carry only the job, start, result and reason fields.
 
 ## Config file
 
@@ -34,8 +34,8 @@ With the file you can:
 ## Light rules
 
 - **Green**: the last run worked. For a KeepAlive service, it has a PID.
-- **Yellow**: the last run worked but only partly. A job with an `outcome_log` is yellow when the latest line of any source in the window has a `yellow` outcome. A Claude desktop task is yellow when its last run ended `blocked`. A cloud task is yellow when its last run was `abandoned`. A job with a `heartbeat_log` is yellow when its last check found problems.
-- **Red**: the label isn't loaded, a KeepAlive service has no PID, the last exit status isn't 0, the last ledger run failed, the job missed its window, or an outcome log has a `red` outcome.
+- **Yellow**: the last run worked but only partly. A job with an `outcome_log` is yellow when the latest line of any source in the window has a `yellow` outcome. A Claude desktop task is yellow when its last run ended `blocked`. A cloud task is yellow when its last run was `abandoned`. A job with a `heartbeat_log` is yellow when its last check found problems. A ledger result other than `ok` or `fail`, an outcome line with no outcome, and an outcome log that can't be read are yellow too, because green needs evidence.
+- **Red**: the label isn't loaded, a KeepAlive service has no PID, the last exit status isn't 0 (even when the ledger's newest line says ok), the last ledger run failed, the job missed its window, or an outcome log has a `red` outcome.
 - **Grey**: no data, or the task is paused (the row says "paused"). A job outside the ledger that last exited 0 is grey, because `launchctl list` shows 0 for a job that never ran too.
 
 A job misses its window in two ways, set with `missed`:
