@@ -1,0 +1,6 @@
+{"job":"inbox-sync","start":"2026-12-31T07:00:02Z","end":"2026-12-31T07:02:56Z","result":"ok","reason":""}
+{"job":"weekly-report","start":"2026-12-31T05:30:05Z","end":"2026-12-31T05:30:05Z","result":"ok","reason":""}
+{"job":"monthly-review","start":"2026-12-31T06:00:00Z","end":"2026-12-31T06:00:00Z","result":"ok","reason":""}
+{"job":"monthly-review","start":"2026-12-31T07:00:00Z","end":"2026-12-31T07:00:09Z","result":"fail","reason":"exit 1"}
+{"job":"backup","start":"2026-12-31T08:07:37Z","end":"2026-12-31T08:09:08Z","result":"ok","reason":""}
+{"job":"inbox-sync","start":"2026-12-31T08:07:37Z","end":"2026-12-31T08:10:18Z","result":"ok","reason":""}

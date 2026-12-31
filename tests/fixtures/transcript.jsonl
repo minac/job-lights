@@ -1,0 +1,7 @@
+{"type":"user","timestamp":"2026-12-30T11:39:00.000Z","message":{"role":"user","content":"list my cloud tasks"}}
+{"type":"assistant","timestamp":"2026-12-30T11:40:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_A","name":"RemoteTrigger","input":{"action":"list"}}]}}
+{"type":"user","timestamp":"2026-12-30T11:40:04.373Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_A","content":"HTTP 200 {\"data\":[{\"id\":\"trig_A\",\"name\":\"weekly-cleanup\",\"enabled\":false}],\"has_more\":false}"}]}}
+{"type":"assistant","timestamp":"2026-12-30T12:48:30.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_B","name":"RemoteTrigger","input":{"action":"update","trigger_id":"trig_A","body":{"enabled":false}}}]}}
+{"type":"user","timestamp":"2026-12-30T12:48:31.412Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_B","content":"HTTP 200 {\"trigger\":{\"id\":\"trig_A\"}}"}]}}
+{"type":"assistant","timestamp":"2026-12-30T16:12:10.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_C","name":"RemoteTrigger","input":{"action":"list"}}]}}
+{"type":"user","timestamp":"2026-12-30T16:12:14.575Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_C","content":[{"type":"text","text":"HTTP 200 {\"data\":[],\"has_more\":false}"}]}]}}

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Variant C: a round clock whose rim is split into green, yellow and red arcs. One hand points into green. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A3A3C"/>
+      <stop offset="1" stop-color="#121214"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E5E5EA"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dy="12"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.3"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#shadow)"/>
+
+  <!--
+    Rim arcs: r=300, so the circumference is 1884.96. Each arc spans 112 degrees (586.43)
+    with an 8 degree gap. A circle's stroke starts at 3 o'clock, so an arc that starts at
+    clock angle A needs rotate(A - 90).
+  -->
+  <g fill="none" stroke-width="100" stroke-dasharray="586.43 1298.53">
+    <circle cx="512" cy="512" r="300" stroke="#34C759" transform="rotate(-86 512 512)"/>
+    <circle cx="512" cy="512" r="300" stroke="#FFC400" transform="rotate(34 512 512)"/>
+    <circle cx="512" cy="512" r="300" stroke="#FF3B30" transform="rotate(154 512 512)"/>
+  </g>
+
+  <!-- Face -->
+  <circle cx="512" cy="512" r="232" fill="url(#face)"/>
+
+  <!-- Twelve hour marks -->
+  <g stroke="#3A3A3C" stroke-width="12" stroke-linecap="round">
+    <line x1="512" y1="300" x2="512" y2="330"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(30 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(60 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="330" transform="rotate(90 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(120 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(150 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="330" transform="rotate(180 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(210 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(240 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="330" transform="rotate(270 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(300 512 512)"/>
+    <line x1="512" y1="300" x2="512" y2="322" transform="rotate(330 512 512)"/>
+  </g>
+
+  <!-- One hand at 2 o'clock, the middle of the green arc -->
+  <line x1="512" y1="560" x2="512" y2="342" stroke="#1C1C1E" stroke-width="30" stroke-linecap="round" transform="rotate(60 512 512)"/>
+  <circle cx="512" cy="512" r="32" fill="#1C1C1E"/>
+  <circle cx="512" cy="512" r="14" fill="#34C759"/>
+</svg>

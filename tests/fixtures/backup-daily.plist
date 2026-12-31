@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/me</string>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>Label</key>
+	<string>com.example.backup-daily</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/me/.local/bin/job-run</string>
+		<string>backup</string>
+		<string>--post</string>
+		<string>/Users/me/.local/share/jobs/checks/backup.sh</string>
+		<string>--</string>
+		<string>/Users/me/.local/bin/backup</string>
+		<string>--target</string>
+		<string>/Volumes/Backup</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StandardErrorPath</key>
+	<string>/Users/me/Library/Logs/backup/backup-daily.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/me/Library/Logs/backup/backup-daily.out.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>9</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/me</string>
+</dict>
+</plist>

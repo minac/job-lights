@@ -1,0 +1,65 @@
+# job-lights settings. Copy this file to ~/.config/job-lights/config.toml
+# (or point $JOB_LIGHTS_CONFIG at it) and change it to match your jobs.
+# Every key is optional. Without a file, the app shows every user LaunchAgent
+# from `launchctl list`, plus the Claude, ChatGPT and Grok rows.
+
+# Second clock next to UTC. Unset means the Mac's own time zone.
+timezone = "Europe/London"
+refresh_seconds = 60
+
+[launchd]
+enabled = true
+agents_dir = "~/Library/LaunchAgents"
+# Only these labels. Empty means every plist in agents_dir.
+include_prefixes = ["com.example."]
+exclude_prefixes = ["com.apple."]
+
+# Optional run ledger written by a wrapper script. Each line is
+# {"job":"backup","start":"2026-12-31T08:00:00Z","result":"ok","reason":""}.
+# The job name is the ProgramArguments entry after the wrapper program.
+# The `missed` and `outcome_log` rules below only apply to jobs in the ledger.
+[launchd.ledger]
+path = "~/.local/state/jobs/runs.jsonl"
+wrapper = "job-run"
+
+# A daily job: red when it hasn't run for 26 hours.
+[[launchd.jobs]]
+name = "backup"
+logs = ["~/Library/Logs/backup/*.log"]
+missed = { max_age_hours = 26, message = "No backup in the last 26 hours." }
+
+# An hourly job that only matters on weekdays from 10:00 to 19:00, and that writes
+# per-source outcomes to a JSONL file. Exit 0 can lie, so the outcomes decide.
+[[launchd.jobs]]
+name = "inbox-sync"
+display_name = "Inbox sync"
+missed = { max_age_hours = 2, weekdays = [1, 2, 3, 4, 5], hours = [10, 19] }
+outcome_log = { path = "~/.local/state/inbox/audit.jsonl", yellow = ["partial"], red = ["failed"] }
+
+# A weekly report: owed from Thursday 12:00 until it writes a marker file for last week.
+[[launchd.jobs]]
+name = "weekly-report"
+missed = { marker = "~/.local/state/weekly-report/.sent-{prev_iso_week}", due_weekday = 4, due_hour = 12 }
+
+# A monthly review: owed from the 8th until it writes a marker for last month.
+# `since` skips periods before the job existed. `message` can use the same placeholder.
+[[launchd.jobs]]
+name = "monthly-review"
+missed = { marker = "~/.local/state/monthly-review/.sent-{prev_month}", due_day = 8, since = "2026-12", message = "The review for {prev_month} wasn't sent." }
+
+# A watchdog that logs "<time> watch: N problem(s)" each run.
+[[launchd.jobs]]
+name = "job-watch"
+heartbeat_log = { path = "~/.local/state/jobs/watch.log", summary_marker = "watch: ", max_age_hours = 2 }
+
+[claude]
+desktop = true
+cloud_snapshots = true
+# config_dir = "~/.claude"   # unset means $CLAUDE_CONFIG_DIR, else ~/.claude
+app_support_dir = "~/Library/Application Support/Claude"
+
+[chatgpt]
+enabled = true
+
+[grok]
+enabled = true

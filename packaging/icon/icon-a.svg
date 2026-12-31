@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Variant A: a traffic-light housing whose three lamps are clock faces. Green is lit. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EEF2F7"/>
+      <stop offset="1" stop-color="#C3CCD8"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#48484A"/>
+      <stop offset="0.45" stop-color="#2C2C2E"/>
+      <stop offset="1" stop-color="#161618"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0.55" stop-color="#34C759" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#34C759" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dy="12"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.3"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <!-- Four hour marks of a lamp's clock face, centred on 0,0. -->
+    <g id="ticks" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round">
+      <line x1="0" y1="-74" x2="0" y2="-60"/>
+      <line x1="74" y1="0" x2="60" y2="0"/>
+      <line x1="0" y1="74" x2="0" y2="60"/>
+      <line x1="-74" y1="0" x2="-60" y2="0"/>
+    </g>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#shadow)"/>
+
+  <!-- Housing -->
+  <rect x="342" y="168" width="340" height="688" rx="124" fill="url(#body)"/>
+
+  <!-- Red lamp, off: 9:00 -->
+  <g transform="translate(512 296)">
+    <circle r="88" fill="#FF3B30"/>
+    <circle r="88" fill="#000000" fill-opacity="0.5"/>
+    <g opacity="0.45">
+      <use xlink:href="#ticks"/>
+      <g stroke="#FFFFFF" stroke-linecap="round">
+        <line x1="0" y1="0" x2="-42" y2="0" stroke-width="14"/>
+        <line x1="0" y1="0" x2="0" y2="-58" stroke-width="10"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Yellow lamp, off: 10:10 -->
+  <g transform="translate(512 512)">
+    <circle r="88" fill="#FFC400"/>
+    <circle r="88" fill="#000000" fill-opacity="0.5"/>
+    <g opacity="0.45">
+      <use xlink:href="#ticks"/>
+      <g stroke="#FFFFFF" stroke-linecap="round">
+        <line x1="0" y1="0" x2="-35" y2="-24" stroke-width="14"/>
+        <line x1="0" y1="0" x2="50" y2="-29" stroke-width="10"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Green lamp, lit: 4:00 -->
+  <circle cx="512" cy="728" r="124" fill="url(#glow)"/>
+  <g transform="translate(512 728)">
+    <circle r="88" fill="#34C759"/>
+    <ellipse cx="-28" cy="-40" rx="34" ry="20" fill="#FFFFFF" fill-opacity="0.25" transform="rotate(-30 -28 -40)"/>
+    <use xlink:href="#ticks"/>
+    <g stroke="#FFFFFF" stroke-linecap="round">
+      <line x1="0" y1="0" x2="36" y2="21" stroke-width="14"/>
+      <line x1="0" y1="0" x2="0" y2="-58" stroke-width="10"/>
+    </g>
+    <circle r="11" fill="#FFFFFF"/>
+  </g>
+</svg>

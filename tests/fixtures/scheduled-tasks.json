@@ -1,0 +1,33 @@
+{
+  "scheduledTasks": [
+    {
+      "id": "inbox-digest-daily",
+      "displayName": "Inbox digest (daily)",
+      "cronExpression": "0 9 * * *",
+      "enabled": false,
+      "filePath": "/Users/me/.claude/scheduled-tasks/inbox-digest-daily/SKILL.md",
+      "createdAt": 1798624196297,
+      "cwd": "/Users/me/Documents/code",
+      "permissionMode": "auto",
+      "madeByClaude": true,
+      "lastRunAt": "2026-12-30T09:50:07.597Z",
+      "pausedByClaudeAt": 1798624232107
+    },
+    {
+      "id": "weekly-report",
+      "displayName": "Weekly report",
+      "cronExpression": "30 6 * * 1-4",
+      "enabled": false,
+      "filePath": "/Users/me/.claude/scheduled-tasks/weekly-report/SKILL.md",
+      "createdAt": 1798624196330,
+      "cwd": "/Users/me/Documents/code",
+      "permissionMode": "auto",
+      "madeByClaude": true,
+      "lastRunAt": "2026-12-30T09:50:13.487Z",
+      "pausedByClaudeAt": 1798624686284
+    }
+  ],
+  "recordedSkips": {},
+  "sundayAliasBoundaryStamped": true,
+  "dayFieldsOrBoundaryStamped": true
+}

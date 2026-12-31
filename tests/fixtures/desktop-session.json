@@ -1,0 +1,21 @@
+{
+  "recordKind": "ccd",
+  "sessionId": "local_00000000-0000-0000-0000-000000000000",
+  "cliSessionId": "00000000-0000-0000-0000-000000000001",
+  "cwd": "/Users/me/Documents/code",
+  "createdAt": 1798624207596,
+  "lastActivityAt": 1798624220611,
+  "title": "Inbox digest (daily)",
+  "scheduledTaskId": "inbox-digest-daily",
+  "completedTurns": 1,
+  "postTurnSummary": {
+    "status_category": "blocked",
+    "status_detail": "Has the Claude app got access to the notes folder now?",
+    "needs_action": "Has the Claude app got access to the notes folder now?",
+    "asks_user": true
+  },
+  "turnWrapUp": {
+    "description": "The inbox digest failed today: macOS blocks the Claude app from the notes folder.",
+    "asksUser": true
+  }
+}

@@ -1,0 +1,10 @@
+{"ts": "2026-12-30T17:01:56Z", "run": "calendar-20261230T170156Z", "system": "calendar", "outcome": "partial", "detail": "read incomplete, cursor not moved, report /Users/me/.local/state/inbox/reports/calendar-2026-12-30-1801.md"}
+{"ts": "2026-12-31T07:00:02Z", "run": "inbox-20261231T070002Z", "system": "inbox", "outcome": "ok", "detail": "report /Users/me/.local/state/inbox/reports/inbox-2026-12-31-0800.md"}
+{"ts": "2026-12-31T07:01:07Z", "run": "mail-20261231T070107Z", "system": "mail", "outcome": "ok", "detail": "report /Users/me/.local/state/inbox/reports/mail-2026-12-31-0801.md"}
+{"ts": "2026-12-31T07:02:26Z", "run": "calendar-20261231T070226Z", "system": "calendar", "outcome": "partial", "detail": "read incomplete, cursor not moved, report /Users/me/.local/state/inbox/reports/calendar-2026-12-31-0802.md"}
+{"ts": "2026-12-31T07:02:56Z", "run": "triage-20261231T070256Z", "system": "triage", "outcome": "skipped", "detail": "no new input"}
+{"ts": "2026-12-31T08:07:37Z", "run": "inbox-20261231T080737Z", "system": "inbox", "outcome": "partial", "detail": "read incomplete, cursor not moved"}
+{"ts": "2026-12-31T08:09:09Z", "run": "mail-20261231T080909Z", "system": "mail", "outcome": "ok", "detail": "report /Users/me/.local/state/inbox/reports/mail-2026-12-31-0909.md"}
+{"ts": "2026-12-31T08:10:00Z", "run": "calendar-20261231T081000Z", "system": "calendar", "outcome": "partial", "detail": "read incomplete, cursor not moved, report /Users/me/.local/state/inbox/reports/calendar-2026-12-31-0910.md"}
+{"ts": "2026-12-31T08:10:18Z", "run": "review-20261231T081018Z", "system": "review", "outcome": "skipped", "detail": "nothing to learn from"}
+{"ts": "2026-12-31T08:14:33Z", "run": "calendar-20261231T081433Z", "system": "calendar", "outcome": "ok", "detail": "report /Users/me/.local/state/inbox/reports/calendar-2026-12-31-0914.md"}
