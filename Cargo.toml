@@ -28,7 +28,6 @@ unwrap_used = "deny"
 panic = "deny"
 indexing_slicing = "warn"
 doc_markdown = "allow"
-format_push_string = "allow"
 module_name_repetitions = "allow"
 
 [dev-dependencies]

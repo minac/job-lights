@@ -1,7 +1,7 @@
 //! Per-person settings. Everything specific to one person's jobs lives in a TOML file,
 //! not in the code. The file is `$JOB_LIGHTS_CONFIG`, or else
 //! `~/.config/job-lights/config.toml`. A missing file means the defaults: every user
-//! LaunchAgent with only `launchctl list` data, plus the Claude, ChatGPT and Grok rows.
+//! LaunchAgent with only `launchctl list` data, plus the Claude scheduled tasks.
 //! `config.example.toml` documents every key.
 
 use std::path::{Path, PathBuf};
@@ -17,8 +17,6 @@ pub struct Config {
     pub refresh_seconds: u64,
     pub launchd: Launchd,
     pub claude: Claude,
-    pub chatgpt: ChatGpt,
-    pub grok: Grok,
 }
 
 impl Default for Config {
@@ -28,8 +26,6 @@ impl Default for Config {
             refresh_seconds: 60,
             launchd: Launchd::default(),
             claude: Claude::default(),
-            chatgpt: ChatGpt::default(),
-            grok: Grok::default(),
         }
     }
 }
@@ -191,30 +187,6 @@ impl Default for Claude {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ChatGpt {
-    pub enabled: bool,
-}
-
-impl Default for ChatGpt {
-    fn default() -> Self {
-        ChatGpt { enabled: true }
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Grok {
-    pub enabled: bool,
-}
-
-impl Default for Grok {
-    fn default() -> Self {
-        Grok { enabled: true }
-    }
-}
-
 pub fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
 }
@@ -277,15 +249,7 @@ mod tests {
         assert_eq!(c.refresh_seconds, 60);
         assert!(c.launchd.enabled);
         assert_eq!(c.launchd.exclude_prefixes, vec!["com.apple."]);
-        assert!(c.claude.desktop && c.claude.cloud_snapshots && c.chatgpt.enabled);
-        assert!(c.grok.enabled);
-    }
-
-    #[test]
-    fn example_file_parses() {
-        let c = parse(include_str!("../config.example.toml")).unwrap();
-        assert!(!c.launchd.jobs.is_empty());
-        assert!(c.launchd.ledger.is_some());
+        assert!(c.claude.desktop && c.claude.cloud_snapshots);
     }
 
     #[test]

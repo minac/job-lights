@@ -4,11 +4,9 @@
 
 #![forbid(unsafe_code)]
 
-pub mod chatgpt;
 pub mod claude;
 pub mod config;
 pub mod demo;
-pub mod grok;
 pub mod launchd;
 pub mod model;
 pub mod prompt;
