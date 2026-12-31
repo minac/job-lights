@@ -1,7 +1,7 @@
 # job-lights settings. Copy this file to ~/.config/job-lights/config.toml
 # (or point $JOB_LIGHTS_CONFIG at it) and change it to match your jobs.
 # Every key is optional. Without a file, the app shows every user LaunchAgent
-# from `launchctl list`, plus the Claude, ChatGPT and Grok rows.
+# from `launchctl list`, plus the Claude scheduled tasks.
 
 # Second clock next to UTC. Unset means the Mac's own time zone.
 timezone = "Europe/London"
@@ -57,9 +57,3 @@ desktop = true
 cloud_snapshots = true
 # config_dir = "~/.claude"   # unset means $CLAUDE_CONFIG_DIR, else ~/.claude
 app_support_dir = "~/Library/Application Support/Claude"
-
-[chatgpt]
-enabled = true
-
-[grok]
-enabled = true

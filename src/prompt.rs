@@ -15,45 +15,44 @@ fn light_word(l: Light) -> &'static str {
 /// A self-contained prompt for Claude Code to investigate one job from its logs.
 #[must_use]
 pub fn build(job: &Job, now: DateTime<Utc>) -> String {
-    let mut p = String::new();
-    p.push_str("Investigate one scheduled job on this Mac. Read its config and logs, then tell me whether the job works and why.\n");
-    p.push_str("Only read. Don't start, stop, edit or re-run the job.\n\n");
-    p.push_str(&format!("Job: {}\n", job.name));
-    p.push_str(&format!("Source: {}\n", job.source.label()));
-    if let Some(c) = &job.config_path {
-        p.push_str(&format!("Config: {c}\n"));
-    }
     let last = job
         .last_run
         .map_or("unknown".to_string(), |t| timefmt::both(t, now));
-    p.push_str(&format!("Last run: {last}\n"));
-    p.push_str(&format!(
-        "Last result in job-lights: {} ({})\n",
+    let mut lines = vec![
+        "Investigate one scheduled job on this Mac. Read its config and logs, then tell me whether the job works and why.".to_string(),
+        "Only read. Don't start, stop, edit or re-run the job.".to_string(),
+        String::new(),
+        format!("Job: {}", job.name),
+        format!("Source: {}", job.source.label()),
+    ];
+    lines.extend(job.config_path.iter().map(|c| format!("Config: {c}")));
+    lines.push(format!("Last run: {last}"));
+    lines.push(format!(
+        "Last result in job-lights: {} ({})",
         light_word(job.light),
         job.status
     ));
-    p.push_str(&format!("Reason: {}\n", job.reason));
-    p.push_str(&format!("Checked at: {}\n", timefmt::both(now, now)));
-    for c in &job.context {
-        p.push_str(&format!("{c}\n"));
-    }
-    p.push_str("\nLog paths:\n");
+    lines.push(format!("Reason: {}", job.reason));
+    lines.push(format!("Checked at: {}", timefmt::both(now, now)));
+    lines.extend(job.context.iter().cloned());
+    lines.push(String::new());
+    lines.push("Log paths:".to_string());
     if job.log_paths.is_empty() {
-        p.push_str("- none known\n");
+        lines.push("- none known".to_string());
     }
-    for l in &job.log_paths {
-        p.push_str(&format!("- {l}\n"));
-    }
+    lines.extend(job.log_paths.iter().map(|l| format!("- {l}")));
     if !job.ledger_lines.is_empty() {
-        p.push_str("\nLedger lines for this job (newest last):\n");
-        for l in &job.ledger_lines {
-            p.push_str(&format!("{l}\n"));
-        }
+        lines.push(String::new());
+        lines.push("Ledger lines for this job (newest last):".to_string());
+        lines.extend(job.ledger_lines.iter().cloned());
     }
-    p.push_str(&format!(
-        "\nAnswer in a few sentences: does the job work, what evidence shows it, and if it doesn't, the most likely cause and the fix. Give times in UTC and {}.\n",
+    lines.push(String::new());
+    lines.push(format!(
+        "Answer in a few sentences: does the job work, what evidence shows it, and if it doesn't, the most likely cause and the fix. Give times in UTC and {}.",
         timefmt::zone().name()
     ));
+    let mut p = lines.join("\n");
+    p.push('\n');
     p
 }
 

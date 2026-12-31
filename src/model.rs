@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Light {
@@ -8,62 +9,25 @@ pub enum Light {
     Grey,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Where a job comes from. The window shows one section per source, in declaration
+/// order, and skips a source with no jobs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
     Launchd,
     ClaudeDesktop,
     ClaudeCloud,
-    ChatGpt,
-    Grok,
 }
 
 impl Source {
-    /// Every source, in window order. A new variant fails to compile in `position` until
-    /// it gets a place, and the check below fails until that place is in this list.
-    pub const ALL: [Source; 5] = [
-        Source::Launchd,
-        Source::ClaudeDesktop,
-        Source::ClaudeCloud,
-        Source::ChatGpt,
-        Source::Grok,
-    ];
-
-    #[must_use]
-    pub const fn position(self) -> usize {
-        match self {
-            Source::Launchd => 0,
-            Source::ClaudeDesktop => 1,
-            Source::ClaudeCloud => 2,
-            Source::ChatGpt => 3,
-            Source::Grok => 4,
-        }
-    }
-
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Source::Launchd => "launchd",
             Source::ClaudeDesktop => "Claude desktop (local scheduled tasks)",
             Source::ClaudeCloud => "Claude cloud (scheduled tasks)",
-            Source::ChatGpt => "ChatGPT tasks",
-            Source::Grok => "Grok tasks",
         }
     }
 }
-
-// Checked at compile time: ALL holds each position once, in order, so no source is
-// listed twice or left out of the window.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "const code; an out-of-range index fails the build"
-)]
-const _: () = {
-    let mut i = 0;
-    while i < Source::ALL.len() {
-        assert!(Source::ALL[i].position() == i);
-        i += 1;
-    }
-};
 
 /// One row in the window. Everything the copy prompt needs travels with it.
 #[derive(Clone, Debug)]
@@ -80,9 +44,6 @@ pub struct Job {
     pub ledger_lines: Vec<String>,
     /// More facts for the prompt (command line, schedule, session ids).
     pub context: Vec<String>,
-    /// True for the one row a source returns when it found no scheduled jobs. The window
-    /// hides these, so a source with nothing scheduled takes no space.
-    pub placeholder: bool,
 }
 
 impl Job {
@@ -98,15 +59,6 @@ impl Job {
             log_paths: Vec::new(),
             ledger_lines: Vec::new(),
             context: Vec::new(),
-            placeholder: false,
-        }
-    }
-
-    /// The row that says a source has no scheduled jobs, and why.
-    pub fn placeholder(name: impl Into<String>, source: Source) -> Self {
-        Job {
-            placeholder: true,
-            ..Job::new(name, source)
         }
     }
 
@@ -117,12 +69,10 @@ impl Job {
     }
 }
 
-/// The rows the window shows for one source: real jobs only, in the order given.
+/// A JSON string value, or "" when it is missing or not a string.
 #[must_use]
-pub fn shown(jobs: &[Job], source: Source) -> Vec<&Job> {
-    jobs.iter()
-        .filter(|j| j.source == source && !j.placeholder)
-        .collect()
+pub fn json_str(v: Option<&Value>) -> String {
+    v.and_then(Value::as_str).unwrap_or("").to_string()
 }
 
 #[must_use]

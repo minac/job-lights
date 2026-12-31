@@ -8,7 +8,8 @@
 //! the output of RemoteTrigger "list" calls in Claude Code transcripts, so the window
 //! shows the newest of those snapshots and says how old it is.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -16,7 +17,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::config;
-use crate::model::{Job, Light, Source, parse_ts};
+use crate::model::{Job, Light, Source, json_str, parse_ts};
 use crate::timefmt;
 
 /// The Claude Code config folder: the config file's value, else $CLAUDE_CONFIG_DIR, else ~/.claude.
@@ -48,25 +49,24 @@ pub fn parse_tasks(text: &str) -> Vec<DesktopTask> {
     let Ok(v) = serde_json::from_str::<Value>(text) else {
         return Vec::new();
     };
-    let s = |t: &Value, k: &str| t.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let s = |t: &Value, k: &str| json_str(t.get(k));
     v.get("scheduledTasks")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .map(|t| DesktopTask {
             id: s(t, "id"),
-            name: Some(s(t, "displayName"))
-                .filter(|n| !n.is_empty())
-                .unwrap_or(s(t, "id")),
+            name: name_or_id(s(t, "displayName"), s(t, "id")),
             cron: s(t, "cronExpression"),
             enabled: t.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             file_path: s(t, "filePath"),
-            last_run_at: t
-                .get("lastRunAt")
-                .and_then(Value::as_str)
-                .and_then(parse_ts),
+            last_run_at: parse_ts(&s(t, "lastRunAt")),
         })
         .collect()
+}
+
+fn name_or_id(name: String, id: String) -> String {
+    if name.is_empty() { id } else { name }
 }
 
 #[derive(Debug, Clone)]
@@ -85,20 +85,14 @@ pub fn parse_session(text: &str, path: &str) -> Option<SessionRun> {
     let v: Value = serde_json::from_str(text).ok()?;
     let task_id = v.get("scheduledTaskId")?.as_str()?.to_string();
     let created_at = DateTime::from_timestamp_millis(v.get("createdAt")?.as_i64()?)?;
-    let pts = v.get("postTurnSummary");
-    let get = |o: Option<&Value>, k: &str| {
-        o.and_then(|o| o.get(k))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string()
-    };
+    let s = |ptr: &str| json_str(v.pointer(ptr));
     Some(SessionRun {
         task_id,
         created_at,
-        category: get(pts, "status_category"),
-        detail: get(pts, "status_detail"),
-        summary: get(v.get("turnWrapUp"), "description"),
-        cli_session_id: get(Some(&v), "cliSessionId"),
+        category: s("/postTurnSummary/status_category"),
+        detail: s("/postTurnSummary/status_detail"),
+        summary: s("/turnWrapUp/description"),
+        cli_session_id: s("/cliSessionId"),
         path: path.to_string(),
     })
 }
@@ -121,11 +115,11 @@ pub fn desktop_job(task: &DesktopTask, run: Option<&SessionRun>) -> Job {
                     r.cli_session_id
                 ));
             }
-            let mut s = format!("last run {}: {}", r.category, r.detail);
-            if !r.summary.is_empty() {
-                s.push_str(&format!(" ({})", r.summary));
+            if r.summary.is_empty() {
+                format!("last run {}: {}", r.category, r.detail)
+            } else {
+                format!("last run {}: {} ({})", r.category, r.detail, r.summary)
             }
-            s
         }
         None => "no run record found".to_string(),
     };
@@ -227,11 +221,6 @@ pub fn collect_desktop(app_support_dir: &Path) -> Vec<Job> {
         .map(|t| desktop_job(t, runs.get(&t.id)))
         .collect();
     jobs.sort_by(|a, b| a.name.cmp(&b.name));
-    if jobs.is_empty() {
-        let mut j = Job::placeholder("Claude desktop tasks", Source::ClaudeDesktop);
-        j.set(Light::Grey, "none", "no scheduled-tasks.json lists a task");
-        jobs.push(j);
-    }
     jobs
 }
 
@@ -248,8 +237,11 @@ pub struct Snapshot {
 #[must_use]
 pub fn parse_list_body(body: &str) -> Option<Vec<Value>> {
     let start = body.find('{')?;
-    let v: Value = serde_json::from_str(body[start..].trim()).ok()?;
-    Some(v.get("data")?.as_array()?.clone())
+    let mut v: Value = serde_json::from_str(body[start..].trim()).ok()?;
+    match v.get_mut("data")?.take() {
+        Value::Array(a) => Some(a),
+        _ => None,
+    }
 }
 
 /// Large results live in a separate file: "<persisted-output> ... saved to: <path>\n".
@@ -266,59 +258,111 @@ pub fn persisted_path(body: &str) -> Option<String> {
 
 /// Finds the newest RemoteTrigger list result in one transcript (JSONL).
 /// Returns its timestamp and raw result text.
+#[must_use]
 pub fn scan_transcript(text: &str) -> Option<(DateTime<Utc>, String)> {
-    let mut pending: Vec<String> = Vec::new();
-    let mut newest: Option<(DateTime<Utc>, String)> = None;
-    for line in text.lines() {
-        let has_call = line.contains("\"RemoteTrigger\"");
-        let maybe_result = !pending.is_empty() && line.contains("\"tool_result\"");
-        if !has_call && !maybe_result {
-            continue;
-        }
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        let ts = v
-            .get("timestamp")
-            .and_then(Value::as_str)
-            .and_then(parse_ts);
-        let content = v.pointer("/message/content").and_then(Value::as_array);
-        for c in content.into_iter().flatten() {
-            let kind = c.get("type").and_then(Value::as_str);
-            if kind == Some("tool_use")
-                && c.get("name").and_then(Value::as_str) == Some("RemoteTrigger")
-                && c.pointer("/input/action").and_then(Value::as_str) == Some("list")
-                && let Some(id) = c.get("id").and_then(Value::as_str)
-            {
-                pending.push(id.to_string());
+    let mut scan = TranscriptScan::default();
+    scan.feed(text);
+    scan.newest
+}
+
+/// What one transcript has shown so far. Transcripts only grow, so a later refresh feeds
+/// just the new lines; `pending` carries list calls whose result hasn't been seen yet.
+#[derive(Default)]
+struct TranscriptScan {
+    pending: Vec<String>,
+    newest: Option<(DateTime<Utc>, String)>,
+}
+
+impl TranscriptScan {
+    fn feed(&mut self, text: &str) {
+        for line in text.lines() {
+            let has_call = line.contains("\"RemoteTrigger\"");
+            let maybe_result = !self.pending.is_empty() && line.contains("\"tool_result\"");
+            if !has_call && !maybe_result {
+                continue;
             }
-            if kind == Some("tool_result") {
-                let id = c.get("tool_use_id").and_then(Value::as_str).unwrap_or("");
-                if let Some(pos) = pending.iter().position(|p| p == id) {
-                    pending.remove(pos);
-                    let body = match c.get("content") {
-                        Some(Value::String(s)) => s.clone(),
-                        Some(Value::Array(a)) => a
-                            .iter()
-                            .filter_map(|x| x.get("text").and_then(Value::as_str))
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                        _ => String::new(),
-                    };
-                    if let Some(t) = ts
-                        && newest.as_ref().is_none_or(|(old, _)| *old < t)
-                    {
-                        newest = Some((t, body));
-                    }
-                }
+            let Ok(v) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            let ts = parse_ts(&json_str(v.get("timestamp")));
+            let content = v.pointer("/message/content").and_then(Value::as_array);
+            for c in content.into_iter().flatten() {
+                self.take_block(c, ts);
             }
         }
     }
-    newest
+
+    fn take_block(&mut self, c: &Value, ts: Option<DateTime<Utc>>) {
+        let field = |ptr: &str| json_str(c.pointer(ptr));
+        match field("/type").as_str() {
+            "tool_use" if field("/name") == "RemoteTrigger" && field("/input/action") == "list" => {
+                self.pending.push(field("/id"));
+            }
+            "tool_result" => {
+                let id = field("/tool_use_id");
+                let Some(pos) = self.pending.iter().position(|p| *p == id) else {
+                    return;
+                };
+                self.pending.remove(pos);
+                let body = match c.get("content") {
+                    Some(Value::String(s)) => s.clone(),
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .filter_map(|x| x.get("text").and_then(Value::as_str))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    _ => String::new(),
+                };
+                if let Some(t) = ts
+                    && self.newest.as_ref().is_none_or(|(old, _)| *old < t)
+                {
+                    self.newest = Some((t, body));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
-/// A transcript's mtime and the newest `RemoteTrigger list` body in it, with its time.
-type ScannedFile = (SystemTime, Option<(DateTime<Utc>, String)>);
+/// One transcript as last seen: its mtime and size, how far it has been read (always
+/// the end of a whole line), and what that part held.
+struct ScannedFile {
+    modified: SystemTime,
+    len: u64,
+    read_to: u64,
+    scan: TranscriptScan,
+}
+
+impl ScannedFile {
+    /// Reads the bytes after `read_to` up to the last newline and feeds them in. A file
+    /// that got shorter was replaced, so it is read again from the start.
+    fn update(&mut self, path: &Path, modified: SystemTime, len: u64) {
+        if len < self.read_to {
+            self.read_to = 0;
+            self.scan = TranscriptScan::default();
+        }
+        self.modified = modified;
+        self.len = len;
+        let mut bytes = Vec::new();
+        let read = std::fs::File::open(path).and_then(|mut f| {
+            f.seek(SeekFrom::Start(self.read_to))?;
+            f.read_to_end(&mut bytes)
+        });
+        if read.is_err() {
+            return;
+        }
+        let Some(end) = memchr::memrchr(b'\n', &bytes) else {
+            return;
+        };
+        let (whole, _) = bytes.split_at(end + 1);
+        self.read_to += whole.len() as u64;
+        let worth_parsing = !self.scan.pending.is_empty()
+            || memchr::memmem::find(whole, b"\"RemoteTrigger\"").is_some();
+        if worth_parsing {
+            self.scan.feed(&String::from_utf8_lossy(whole));
+        }
+    }
+}
 
 /// Keeps per-file results so a refresh only re-reads transcripts that changed.
 #[derive(Default)]
@@ -328,32 +372,35 @@ pub struct CloudScanner {
 
 impl CloudScanner {
     pub fn scan(&mut self, config_dir: &Path) -> Option<Snapshot> {
-        let mut seen = Vec::new();
+        let mut seen = HashSet::new();
         for project in read_dirs(&config_dir.join("projects")) {
             for entry in std::fs::read_dir(&project).into_iter().flatten().flatten() {
                 let p = entry.path();
                 if p.extension().and_then(|e| e.to_str()) != Some("jsonl") {
                     continue;
                 }
-                let Ok(m) = entry.metadata().and_then(|m| m.modified()) else {
+                let Ok((modified, len)) =
+                    entry.metadata().and_then(|m| Ok((m.modified()?, m.len())))
+                else {
                     continue;
                 };
-                seen.push(p.clone());
-                if self.files.get(&p).is_some_and(|(old, _)| *old == m) {
-                    continue;
-                }
-                let found = std::fs::read(&p).ok().and_then(|bytes| {
-                    memchr::memmem::find(&bytes, b"\"RemoteTrigger\"")?;
-                    scan_transcript(&String::from_utf8_lossy(&bytes))
+                let file = self.files.entry(p.clone()).or_insert_with(|| ScannedFile {
+                    modified,
+                    len: 0,
+                    read_to: 0,
+                    scan: TranscriptScan::default(),
                 });
-                self.files.insert(p, (m, found));
+                if file.len != len || file.modified != modified || file.read_to == 0 {
+                    file.update(&p, modified, len);
+                }
+                seen.insert(p);
             }
         }
         self.files.retain(|p, _| seen.contains(p));
         let (path, (ts, body)) = self
             .files
             .iter()
-            .filter_map(|(p, (_, f))| f.as_ref().map(|f| (p, f)))
+            .filter_map(|(p, f)| f.scan.newest.as_ref().map(|n| (p, n)))
             .max_by_key(|(_, (ts, _))| *ts)?;
         let output_file = persisted_path(body);
         let full = match &output_file {
@@ -370,42 +417,13 @@ impl CloudScanner {
 }
 
 #[must_use]
-pub fn cloud_jobs(snap: Option<&Snapshot>, now: DateTime<Utc>) -> Vec<Job> {
-    let Some(snap) = snap else {
-        let mut j = Job::placeholder("Claude cloud tasks", Source::ClaudeCloud);
-        j.set(
-            Light::Grey,
-            "not readable",
-            "not readable locally: no documented API, and no RemoteTrigger list output in local Claude Code transcripts",
-        );
-        return vec![j];
-    };
+pub fn cloud_jobs(snap: &Snapshot, now: DateTime<Utc>) -> Vec<Job> {
     let when = timefmt::both(snap.ts, now);
-    if snap.triggers.is_empty() {
-        let mut j = Job::placeholder("Claude cloud tasks", Source::ClaudeCloud);
-        j.set(
-            Light::Grey,
-            "none",
-            format!(
-                "none in the last local snapshot ({when}); the live list isn't readable locally"
-            ),
-        );
-        j.log_paths.push(snap.transcript.clone());
-        return vec![j];
-    }
     snap.triggers
         .iter()
         .map(|t| {
-            let s = |p: &str| {
-                t.pointer(p)
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string()
-            };
-            let name = Some(s("/name"))
-                .filter(|n| !n.is_empty())
-                .unwrap_or(s("/id"));
-            let mut job = Job::new(name, Source::ClaudeCloud);
+            let s = |p: &str| json_str(t.pointer(p));
+            let mut job = Job::new(name_or_id(s("/name"), s("/id")), Source::ClaudeCloud);
             job.context.push(format!("Trigger id: {}", s("/id")));
             job.context
                 .push(format!("Schedule (cron): {}", s("/cron_expression")));
@@ -519,7 +537,7 @@ mod tests {
     #[test]
     fn cloud_rows() {
         let body = include_str!("../tests/fixtures/remote-trigger-list.txt");
-        let jobs = cloud_jobs(Some(&snap(body)), now());
+        let jobs = cloud_jobs(&snap(body), now());
         assert_eq!(jobs.len(), 3);
         let by = |n: &str| jobs.iter().find(|j| j.name == n).unwrap();
         assert_eq!(by("weekly-cleanup").status, "paused");
@@ -545,13 +563,8 @@ mod tests {
     }
 
     #[test]
-    fn cloud_empty_and_missing() {
-        let jobs = cloud_jobs(
-            Some(&snap(r#"HTTP 200 {"data":[],"has_more":false}"#)),
-            now(),
-        );
-        assert_eq!((jobs.len(), jobs[0].status.as_str()), (1, "none"));
-        let jobs = cloud_jobs(None, now());
-        assert_eq!(jobs[0].status, "not readable");
+    fn empty_snapshot_has_no_rows() {
+        let jobs = cloud_jobs(&snap(r#"HTTP 200 {"data":[],"has_more":false}"#), now());
+        assert!(jobs.is_empty());
     }
 }

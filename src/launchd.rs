@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::config::{self, HeartbeatLog, JobRule, Missed, OutcomeLog};
-use crate::model::{Job, Light, Source, parse_ts};
+use crate::model::{Job, Light, Source, json_str, parse_ts};
 use crate::timefmt::{self, Zone};
 
 pub struct Agent {
@@ -154,7 +154,7 @@ pub fn outcome_health(
         let Ok(v) = serde_json::from_str::<Value>(l) else {
             continue;
         };
-        let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let field = |k: &str| json_str(v.get(k));
         let Some(at) = parse_ts(&field(&o.time_field)) else {
             continue;
         };

@@ -23,15 +23,13 @@ With the file you can:
 - filter launchd labels with `include_prefixes` and `exclude_prefixes`. The row name drops the matching include prefix.
 - point at a run ledger that your wrapper script writes, one JSON line per run.
 - add rules per job: extra log files for the prompt, a display name, and the checks in the next section.
-- turn off the Claude desktop, Claude cloud or ChatGPT rows, and set the Claude folders.
+- turn off the Claude desktop or Claude cloud rows, and set the Claude folders.
 
 ## What it reads
 
 - **launchd**: the plists in `agents_dir`, `launchctl list`, and the files that the config names (ledger, outcome logs, heartbeat logs, marker files).
 - **Claude desktop tasks**: `scheduled-tasks.json` and the run records (`local_*.json`) under `~/Library/Application Support/Claude/{claude-code-sessions,local-agent-mode-sessions}/`.
 - **Claude cloud tasks**: there's no documented API for a local app. The app shows the newest output of a `RemoteTrigger list` call that it finds in the local Claude Code transcripts (`<config dir>/projects/*/*.jsonl`), and says how old that snapshot is. The config dir is `claude.config_dir`, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`. An app started from the Dock doesn't see your shell's variables, so set `claude.config_dir` if you use another folder.
-- **ChatGPT tasks**: OpenAI has no public Tasks API. The app only checks whether the ChatGPT app's task cache folder has files. It finds no jobs, so the section stays hidden.
-- **Grok tasks**: the section stays hidden, because the app can't list any jobs. Grok Tasks (grok.com) and Grok Bot routines run in xAI's cloud, and xAI documents no API that lists them or their runs. The Grok Bot desktop app (`/Applications/Grok Bot.app`) keeps no task list on disk, so the app only checks that `~/Library/Application Support/Grok Bot` exists and puts it in the copy prompt. Run history is only visible in the Grok Bot app and on grok.com.
 
 ## Light rules
 
@@ -65,7 +63,6 @@ Then drag `~/Applications/JobLights.app` to the Dock.
 - **Unit tests** sit next to the code and use real line shapes from `tests/fixtures/`.
 - **End-to-end tests** (`tests/end_to_end.rs`) lay the fixtures out the way each app writes them and run the real readers. Every row any source returns must have a name, a status, a reason when coloured, and a copy prompt that carries them.
 - **Property tests** (`tests/properties.rs`, proptest) feed the parsers random and near-valid input, since other programs write those files. They check that nothing panics, the clock text keeps its shape for any time, and the prompt keeps every fact for any job.
-- **Compile-time checks**: `Source::ALL` must hold every source once, in order, or the build fails.
 
 The window is the only part without tests. `src/main.rs` only draws what the library returns.
 

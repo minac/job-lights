@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use job_lights::model::{self, Job, Light, Source, parse_ts};
-use job_lights::{chatgpt, claude, config, demo, grok, prompt};
+use job_lights::model::{Job, Light, Source, parse_ts};
+use job_lights::{claude, config, demo, prompt};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
@@ -80,13 +80,9 @@ fn desktop_tasks_from_a_session_folder() {
 }
 
 #[test]
-fn empty_app_support_gives_one_grey_row() {
+fn empty_app_support_has_no_rows() {
     let base = scratch("desktop-empty");
-    let jobs = claude::collect_desktop(&base);
-    assert_eq!(jobs.len(), 1);
-    assert_eq!(jobs[0].light, Light::Grey);
-    assert!(jobs[0].placeholder);
-    assert!(model::shown(&jobs, Source::ClaudeDesktop).is_empty());
+    assert!(claude::collect_desktop(&base).is_empty());
     std::fs::remove_dir_all(base).unwrap();
 }
 
@@ -101,8 +97,13 @@ fn cloud_tasks_from_a_transcript_folder() {
     let snap = scanner
         .scan(&base)
         .expect("a RemoteTrigger list in the fixture");
-    let jobs = claude::cloud_jobs(Some(&snap), parse_ts("2026-12-31T09:00:00Z").unwrap());
-    check_rows(&jobs);
+    assert!(
+        snap.transcript
+            .ends_with("projects/some-project/session.jsonl")
+    );
+    // The fixture's newest list is empty, so the section has no rows.
+    let jobs = claude::cloud_jobs(&snap, parse_ts("2026-12-31T09:00:00Z").unwrap());
+    assert!(jobs.is_empty());
     // A second scan with nothing changed returns the same snapshot from the cache.
     let again = scanner.scan(&base).unwrap();
     assert_eq!(again.ts, snap.ts);
@@ -110,52 +111,44 @@ fn cloud_tasks_from_a_transcript_folder() {
 }
 
 #[test]
-fn no_transcripts_means_not_readable() {
-    let base = scratch("cloud-empty");
+fn a_transcript_that_grows_is_read_from_where_it_stopped() {
+    let base = scratch("cloud-grow");
+    let path = base.join("projects/p/session.jsonl");
+    let full = std::fs::read_to_string(Path::new(FIXTURES).join("transcript.jsonl")).unwrap();
+    let lines: Vec<&str> = full.lines().collect();
+    // Split between the list call and its result, so the call is pending across reads.
+    let call = lines
+        .iter()
+        .rposition(|l| l.contains("\"RemoteTrigger\"") && l.contains("\"tool_use\""))
+        .unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, format!("{}\n", lines[..=call].join("\n"))).unwrap();
     let mut scanner = claude::CloudScanner::default();
-    let jobs = claude::cloud_jobs(scanner.scan(&base).as_ref(), Utc::now());
-    assert_eq!(jobs.len(), 1);
-    assert_eq!(jobs[0].status, "not readable");
-    assert!(model::shown(&jobs, Source::ClaudeCloud).is_empty());
+    let first = scanner.scan(&base).map(|s| s.ts);
+    std::fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
+    let snap = scanner
+        .scan(&base)
+        .expect("the result arrived in the new lines");
+    assert_eq!(
+        Some(snap.ts),
+        claude::scan_transcript(&full).map(|(t, _)| t)
+    );
+    assert_ne!(first, Some(snap.ts));
     std::fs::remove_dir_all(base).unwrap();
 }
 
 #[test]
-fn chatgpt_and_grok_rows_on_an_empty_home() {
-    let home = scratch("home");
-    let rows = [chatgpt::collect(&home), grok::collect(&home)];
-    check_rows(&rows);
-    assert!(rows.iter().all(|j| j.light == Light::Grey && j.placeholder));
-    for s in [Source::ChatGpt, Source::Grok] {
-        assert!(
-            model::shown(&rows, s).is_empty(),
-            "{s:?} would show a section"
-        );
-    }
-    std::fs::remove_dir_all(home).unwrap();
+fn no_transcripts_means_no_snapshot() {
+    let base = scratch("cloud-empty");
+    assert!(claude::CloudScanner::default().scan(&base).is_none());
+    std::fs::remove_dir_all(base).unwrap();
 }
 
 #[test]
 fn demo_rows_are_real_jobs_with_every_light() {
     let jobs = demo::jobs(Utc::now());
     check_rows(&jobs);
-    assert!(jobs.iter().all(|j| !j.placeholder));
     for l in [Light::Green, Light::Yellow, Light::Red, Light::Grey] {
         assert!(jobs.iter().any(|j| j.light == l), "no demo row is {l:?}");
     }
-}
-
-#[test]
-fn real_jobs_show_and_placeholders_dont() {
-    let mut real = Job::new("backup", Source::Launchd);
-    real.set(Light::Green, "ok", "fine");
-    let jobs = vec![
-        real,
-        Job::placeholder("ChatGPT tasks", Source::ChatGpt),
-        Job::new("paused one", Source::ChatGpt),
-    ];
-    assert_eq!(model::shown(&jobs, Source::Launchd).len(), 1);
-    // A source with one real job still shows, even next to its placeholder.
-    assert_eq!(model::shown(&jobs, Source::ChatGpt).len(), 1);
-    assert!(model::shown(&jobs, Source::Grok).is_empty());
 }
