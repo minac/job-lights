@@ -3,7 +3,7 @@ mod style;
 use job_lights::{claude, config, demo, launchd, model, prompt, timefmt};
 
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -42,6 +42,8 @@ struct App {
     jobs: Vec<Job>,
     updated: Option<DateTime<Utc>>,
     loading: bool,
+    /// The worker thread is gone (it panicked), so nothing will refresh again.
+    stopped: bool,
     refresh_every: Duration,
     /// Why the config file couldn't be used, shown in the status bar.
     config_error: Option<String>,
@@ -78,6 +80,7 @@ impl App {
             jobs: Vec::new(),
             updated: None,
             loading: true,
+            stopped: false,
             refresh_every,
             config_error,
             clipboard: arboard::Clipboard::new().ok(),
@@ -183,12 +186,22 @@ fn draw_row(ui: &mut egui::Ui, job: &Job, now: DateTime<Utc>) -> bool {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
-        while let Ok((mut jobs, at)) = self.results.try_recv() {
-            // Stable, so each source keeps its own order inside its section.
-            jobs.sort_by_key(|j| j.source);
-            self.jobs = jobs;
-            self.updated = Some(at);
-            self.loading = false;
+        loop {
+            match self.results.try_recv() {
+                Ok((mut jobs, at)) => {
+                    // Stable, so each source keeps its own order inside its section.
+                    jobs.sort_by_key(|j| j.source);
+                    self.jobs = jobs;
+                    self.updated = Some(at);
+                    self.loading = false;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    self.stopped = true;
+                    self.loading = false;
+                    break;
+                }
+            }
         }
 
         egui::Panel::top("bar").show(root, |ui| {
@@ -197,7 +210,7 @@ impl eframe::App for App {
                 ui.heading("Job lights");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add_enabled(!self.loading, egui::Button::new("Refresh"))
+                        .add_enabled(!self.loading && !self.stopped, egui::Button::new("Refresh"))
                         .clicked()
                     {
                         self.refresh();
@@ -215,6 +228,10 @@ impl eframe::App for App {
 
         egui::Panel::bottom("status").show(root, |ui| {
             let text = match (&self.copied, &self.config_error) {
+                _ if self.stopped => egui::RichText::new(
+                    "Reading stopped after an internal error, so the lights won't update. Restart the app.",
+                )
+                .color(color(Light::Red)),
                 (Some((m, at)), _) if at.elapsed() < COPIED_FOR => {
                     ctx.request_repaint_after(COPIED_FOR.saturating_sub(at.elapsed()));
                     egui::RichText::new(m.clone()).weak()

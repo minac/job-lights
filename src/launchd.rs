@@ -120,20 +120,69 @@ pub struct Run {
     pub result: String,
     #[serde(default)]
     pub reason: String,
-    #[serde(skip)]
-    pub raw: String,
+}
+
+impl Run {
+    /// The fields the app knows, for the copy prompt. Other fields in the ledger line
+    /// stay out, because a wrapper may log payloads there.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        match self.reason.as_str() {
+            "" => format!("{} {} {}", self.start, self.job, self.result),
+            r => format!("{} {} {}: {r}", self.start, self.job, self.result),
+        }
+    }
 }
 
 #[must_use]
 pub fn parse_ledger(text: &str) -> Vec<Run> {
     text.lines()
-        .filter_map(|l| {
-            let mut r: Run = serde_json::from_str(l).ok()?;
-            r.raw = l.to_string();
-            Some(r)
-        })
+        .filter_map(|l| serde_json::from_str(l).ok())
         .collect()
 }
+
+/// A config value in hours. Values too large for a duration mean "never".
+fn hours(n: i64) -> Duration {
+    Duration::try_hours(n).unwrap_or(Duration::MAX)
+}
+
+/// The command for the copy prompt, with the value of any argument whose name looks
+/// like a secret replaced by "<hidden>".
+#[must_use]
+pub fn command_line(args: &[String]) -> String {
+    let secret = |a: &str| {
+        let a = a.to_ascii_lowercase();
+        a.starts_with('-')
+            && [
+                "token",
+                "key",
+                "secret",
+                "password",
+                "passwd",
+                "auth",
+                "credential",
+            ]
+            .iter()
+            .any(|w| a.contains(w))
+    };
+    let mut out = Vec::with_capacity(args.len());
+    let mut hide_next = false;
+    for a in args {
+        if hide_next {
+            out.push("<hidden>".to_string());
+            hide_next = false;
+        } else if let Some((name, _)) = a.split_once('=').filter(|(n, _)| secret(n)) {
+            out.push(format!("{name}=<hidden>"));
+        } else {
+            hide_next = secret(a);
+            out.push(a.clone());
+        }
+    }
+    out.join(" ")
+}
+
+/// The outcome word for a line that has no outcome field. It counts as yellow.
+const UNKNOWN: &str = "unknown";
 
 /// A job can exit 0 even when one of its sources only half worked. Look at the latest
 /// line of each source inside the window: an outcome in `red` is red, one in `yellow`
@@ -158,15 +207,20 @@ pub fn outcome_health(
         let Some(at) = parse_ts(&field(&o.time_field)) else {
             continue;
         };
-        if now - at > Duration::hours(o.window_hours) {
+        if now - at > hours(o.window_hours) {
             continue;
         }
         let source = field(&o.source_field);
         if latest.get(&source).is_some_and(|prev| prev.at > at) {
             continue;
         }
+        let outcome = field(&o.outcome_field);
         let line = Line {
-            outcome: field(&o.outcome_field),
+            outcome: if outcome.is_empty() {
+                UNKNOWN.to_string()
+            } else {
+                outcome
+            },
             detail: field(&o.detail_field),
             at,
         };
@@ -191,7 +245,8 @@ pub fn outcome_health(
         (first, text)
     };
     let (red_word, red) = pick(&o.red);
-    let (yellow_word, yellow) = pick(&o.yellow);
+    let yellow_words: Vec<String> = o.yellow.iter().cloned().chain([UNKNOWN.into()]).collect();
+    let (yellow_word, yellow) = pick(&yellow_words);
     Some(match (red_word, yellow_word) {
         (Some(w), _) => (Light::Red, w, red.join("; ")),
         (None, Some(w)) => (Light::Yellow, w, yellow.join("; ")),
@@ -320,7 +375,7 @@ fn heartbeat_check(job: &mut Job, h: &HeartbeatLog, now: DateTime<Utc>) {
             "no data",
             format!("{} has no summary line yet", path.display()),
         ),
-        Some(t) if now - t > Duration::hours(h.max_age_hours) => job.set(
+        Some(t) if now - t > hours(h.max_age_hours) => job.set(
             Light::Red,
             "missed",
             format!(
@@ -427,7 +482,7 @@ pub fn job_for(
     job.config_path = Some(plist_path.to_string());
     job.context.push(format!("launchd label: {}", agent.label));
     job.context
-        .push(format!("Command: {}", agent.args.join(" ")));
+        .push(format!("Command: {}", command_line(&agent.args)));
     let status = s.launchctl.get(&agent.label).copied();
     match status {
         Some(st) => job.context.push(format!(
@@ -507,9 +562,10 @@ pub fn job_for(
         .rev()
         .take(10)
         .rev()
-        .map(|r| r.raw.clone())
+        .map(|r| r.summary())
         .collect();
-    let last = runs.last();
+    // The newest start, not the last line: two runs can finish out of order.
+    let last = runs.iter().copied().max_by_key(|r| parse_ts(&r.start));
     job.last_run = last.and_then(|r| parse_ts(&r.start));
 
     let ctx = WatchCtx {
@@ -527,20 +583,41 @@ pub fn job_for(
             &r.reason
         };
         job.set(Light::Red, "failed", why.to_string());
+    } else if let Some(e) = status.exit.filter(|e| *e != 0) {
+        // The wrapper passes the job's exit code to launchd, so this run failed even
+        // if it never wrote a ledger line.
+        job.set(
+            Light::Red,
+            "failed",
+            format!("last exit status {e}; the run ledger has no line for that run"),
+        );
     } else if let Some(why) = rule
         .and_then(|r| r.missed.as_ref())
         .and_then(|m| missed(m, &ctx))
     {
         job.set(Light::Red, "missed", why);
+    } else if let Some(r) = last.filter(|r| r.result != "ok") {
+        job.set(
+            Light::Yellow,
+            &r.result,
+            format!("last run ended \"{}\" in the run ledger", r.result),
+        );
     } else if let (Some(o), Some(_)) = (outcome_log, last) {
-        let text = std::fs::read_to_string(config::expand(&o.path)).unwrap_or_default();
-        match outcome_health(&text, o, s.now) {
-            Some((light, word, why)) => job.set(light, &word, why),
-            None => job.set(
-                Light::Green,
-                "ok",
-                format!("last run ok; no outcome lines in {} h", o.window_hours),
+        let path = config::expand(&o.path);
+        match std::fs::read_to_string(&path) {
+            Err(e) => job.set(
+                Light::Yellow,
+                "no outcomes",
+                format!("last run ok, but {} can't be read: {e}", path.display()),
             ),
+            Ok(text) => match outcome_health(&text, o, s.now) {
+                Some((light, word, why)) => job.set(light, &word, why),
+                None => job.set(
+                    Light::Green,
+                    "ok",
+                    format!("last run ok; no outcome lines in {} h", o.window_hours),
+                ),
+            },
         }
     } else if last.is_some() {
         job.set(Light::Green, "ok", "last run ok in the run ledger");
@@ -1037,5 +1114,150 @@ mod tests {
         };
         let remote = job_for(&parse_agent(REMOTE).unwrap(), "r.plist", None, &s);
         assert_eq!(remote.light, Light::Red);
+    }
+
+    /// One backup row from the given launchctl status and ledger text.
+    fn backup_row(exit: Option<i32>, ledger: &str, cfg: &config::Launchd) -> Job {
+        let mut lc = parse_launchctl_list(LAUNCHCTL);
+        lc.insert(
+            "com.example.backup-daily".into(),
+            LaunchStatus { pid: None, exit },
+        );
+        let runs = parse_ledger(ledger);
+        let all = |_: &Path| true;
+        let s = State {
+            now: ts("2026-12-31T09:30:00Z"),
+            zone: london(),
+            cfg,
+            launchctl: &lc,
+            ledger: &runs,
+            marker_exists: &all,
+        };
+        job_for(&parse_agent(BACKUP).unwrap(), "b.plist", None, &s)
+    }
+
+    const BACKUP_OK: &str =
+        r#"{"job":"backup","start":"2026-12-31T08:00:00Z","result":"ok","reason":""}"#;
+
+    #[test]
+    fn nonzero_exit_beats_an_older_ok_in_the_ledger() {
+        // The wrapper exited 126 before it could write a ledger line.
+        let b = backup_row(Some(126), BACKUP_OK, &rules());
+        assert_eq!((b.light, b.status.as_str()), (Light::Red, "failed"));
+        assert!(b.reason.contains("126"), "{}", b.reason);
+    }
+
+    #[test]
+    fn the_newest_start_wins_not_the_last_line() {
+        let ledger = format!(
+            "{}\n{BACKUP_OK}",
+            r#"{"job":"backup","start":"2026-12-31T09:00:00Z","result":"fail","reason":"exit 3"}"#
+        );
+        let b = backup_row(Some(0), &ledger, &rules());
+        assert_eq!((b.light, b.reason.as_str()), (Light::Red, "exit 3"));
+    }
+
+    #[test]
+    fn an_unknown_ledger_result_is_not_green() {
+        let line =
+            r#"{"job":"backup","start":"2026-12-31T08:00:00Z","result":"skipped","reason":""}"#;
+        let b = backup_row(Some(0), line, &rules());
+        assert_eq!((b.light, b.status.as_str()), (Light::Yellow, "skipped"));
+    }
+
+    #[test]
+    fn ledger_lines_carry_only_the_known_fields() {
+        let line = r#"{"job":"backup","start":"2026-12-31T08:00:00Z","result":"ok","reason":"","payload":"customer secret"}"#;
+        let b = backup_row(Some(0), line, &rules());
+        assert_eq!(b.ledger_lines.len(), 1);
+        assert!(
+            !b.ledger_lines[0].contains("secret"),
+            "{:?}",
+            b.ledger_lines
+        );
+        assert!(b.ledger_lines[0].contains("2026-12-31T08:00:00Z"));
+    }
+
+    #[test]
+    fn secret_arguments_are_hidden_in_the_command() {
+        let args: Vec<String> = [
+            "/x/run",
+            "--token",
+            "abc123",
+            "--api-key=xyz",
+            "-v",
+            "file.txt",
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        let shown = command_line(&args);
+        assert!(
+            !shown.contains("abc123") && !shown.contains("xyz"),
+            "{shown}"
+        );
+        assert_eq!(
+            shown,
+            "/x/run --token <hidden> --api-key=<hidden> -v file.txt"
+        );
+    }
+
+    #[test]
+    fn an_outcome_line_without_an_outcome_is_yellow() {
+        let line = r#"{"ts": "2026-12-31T09:00:00Z", "system": "mail"}"#;
+        let (light, word, why) =
+            outcome_health(line, &outcome_rule(), ts("2026-12-31T09:10:00Z")).unwrap();
+        assert_eq!((light, word.as_str()), (Light::Yellow, "unknown"));
+        assert!(why.contains("mail"), "{why}");
+    }
+
+    #[test]
+    fn an_unreadable_outcome_log_is_yellow() {
+        let mut cfg = rules();
+        let ledger =
+            r#"{"job":"inbox-sync","start":"2026-12-31T08:00:00Z","result":"ok","reason":""}"#;
+        for j in &mut cfg.jobs {
+            if j.name == "inbox-sync" {
+                j.outcome_log = Some(OutcomeLog {
+                    path: "/nonexistent/audit.jsonl".into(),
+                    ..OutcomeLog::default()
+                });
+            }
+        }
+        let lc = parse_launchctl_list(LAUNCHCTL);
+        let runs = parse_ledger(ledger);
+        let all = |_: &Path| true;
+        let s = State {
+            now: ts("2026-12-31T08:20:00Z"),
+            zone: london(),
+            cfg: &cfg,
+            launchctl: &lc,
+            ledger: &runs,
+            marker_exists: &all,
+        };
+        let inbox = job_for(
+            &agent("com.example.inbox-sync", "inbox-sync"),
+            "i.plist",
+            None,
+            &s,
+        );
+        assert_eq!(inbox.light, Light::Yellow, "{}", inbox.reason);
+    }
+
+    #[test]
+    fn huge_hour_limits_do_not_panic() {
+        let o = OutcomeLog {
+            window_hours: i64::MAX,
+            ..OutcomeLog::default()
+        };
+        assert!(outcome_health(AUDIT, &o, ts("2026-12-31T08:20:00Z")).is_some());
+        let h = HeartbeatLog {
+            path: fixture("watch.log"),
+            max_age_hours: i64::MAX,
+            ..HeartbeatLog::default()
+        };
+        let mut j = Job::new("w", Source::Launchd);
+        heartbeat_check(&mut j, &h, ts("2026-12-31T08:30:00Z"));
+        assert_ne!(j.status, "missed");
     }
 }
