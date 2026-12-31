@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::model::{Job, Light, Source};
 
 pub fn job_from_cache(file_count: Option<usize>, dir: Option<&str>) -> Job {
-    let mut job = Job::new("ChatGPT tasks", Source::ChatGpt);
+    let mut job = Job::placeholder("ChatGPT tasks", Source::ChatGpt);
     let reason = match file_count {
         None => "no local data: no ChatGPT app cache for tasks, and OpenAI has no public Tasks API".to_string(),
         Some(0) => "no local data: the ChatGPT app's task cache folder is empty, and OpenAI has no public Tasks API".to_string(),

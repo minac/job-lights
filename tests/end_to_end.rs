@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use job_lights::model::{Job, Light, Source, parse_ts};
+use job_lights::model::{self, Job, Light, Source, parse_ts};
 use job_lights::{chatgpt, claude, config, demo, grok, prompt};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
@@ -85,6 +85,8 @@ fn empty_app_support_gives_one_grey_row() {
     let jobs = claude::collect_desktop(&base);
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].light, Light::Grey);
+    assert!(jobs[0].placeholder);
+    assert!(model::shown(&jobs, Source::ClaudeDesktop).is_empty());
     std::fs::remove_dir_all(base).unwrap();
 }
 
@@ -114,6 +116,7 @@ fn no_transcripts_means_not_readable() {
     let jobs = claude::cloud_jobs(scanner.scan(&base).as_ref(), Utc::now());
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].status, "not readable");
+    assert!(model::shown(&jobs, Source::ClaudeCloud).is_empty());
     std::fs::remove_dir_all(base).unwrap();
 }
 
@@ -122,21 +125,37 @@ fn chatgpt_and_grok_rows_on_an_empty_home() {
     let home = scratch("home");
     let rows = [chatgpt::collect(&home), grok::collect(&home)];
     check_rows(&rows);
-    assert!(rows.iter().all(|j| j.light == Light::Grey));
+    assert!(rows.iter().all(|j| j.light == Light::Grey && j.placeholder));
+    for s in [Source::ChatGpt, Source::Grok] {
+        assert!(
+            model::shown(&rows, s).is_empty(),
+            "{s:?} would show a section"
+        );
+    }
     std::fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
-fn demo_rows_cover_every_source_and_light() {
+fn demo_rows_are_real_jobs_with_every_light() {
     let jobs = demo::jobs(Utc::now());
     check_rows(&jobs);
-    for s in [
-        Source::Launchd,
-        Source::ClaudeDesktop,
-        Source::ClaudeCloud,
-        Source::ChatGpt,
-        Source::Grok,
-    ] {
-        assert!(jobs.iter().any(|j| j.source == s), "no demo row for {s:?}");
+    assert!(jobs.iter().all(|j| !j.placeholder));
+    for l in [Light::Green, Light::Yellow, Light::Red, Light::Grey] {
+        assert!(jobs.iter().any(|j| j.light == l), "no demo row is {l:?}");
     }
+}
+
+#[test]
+fn real_jobs_show_and_placeholders_dont() {
+    let mut real = Job::new("backup", Source::Launchd);
+    real.set(Light::Green, "ok", "fine");
+    let jobs = vec![
+        real,
+        Job::placeholder("ChatGPT tasks", Source::ChatGpt),
+        Job::new("paused one", Source::ChatGpt),
+    ];
+    assert_eq!(model::shown(&jobs, Source::Launchd).len(), 1);
+    // A source with one real job still shows, even next to its placeholder.
+    assert_eq!(model::shown(&jobs, Source::ChatGpt).len(), 1);
+    assert!(model::shown(&jobs, Source::Grok).is_empty());
 }

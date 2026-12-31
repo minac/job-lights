@@ -12,7 +12,7 @@ const APP: &str = "Grok Bot.app";
 const DATA_DIR: &str = "Library/Application Support/Grok Bot";
 
 pub fn job_from_probe(app_installed: bool, data_dir: Option<&str>) -> Job {
-    let mut job = Job::new("Grok tasks", Source::Grok);
+    let mut job = Job::placeholder("Grok tasks", Source::Grok);
     let reason = if app_installed || data_dir.is_some() {
         "no local data: Grok Bot keeps routines and their run history in the cloud, and xAI documents no API to list Grok Tasks or routines"
     } else {
