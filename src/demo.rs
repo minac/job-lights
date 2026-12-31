@@ -127,24 +127,6 @@ pub fn jobs(now: DateTime<Utc>) -> Vec<Job> {
             Some(m(49)),
             now,
         ),
-        job(
-            "ChatGPT tasks",
-            Source::ChatGpt,
-            Light::Grey,
-            "no data",
-            "no local data: the ChatGPT app's task cache folder is empty, and OpenAI has no public Tasks API",
-            None,
-            now,
-        ),
-        job(
-            "Grok tasks",
-            Source::Grok,
-            Light::Grey,
-            "no data",
-            "no local data: Grok keeps tasks and their run history in the cloud, and xAI documents no API to list them",
-            None,
-            now,
-        ),
     ];
     for j in &mut out {
         if j.source != Source::Launchd {

@@ -80,6 +80,9 @@ pub struct Job {
     pub ledger_lines: Vec<String>,
     /// More facts for the prompt (command line, schedule, session ids).
     pub context: Vec<String>,
+    /// True for the one row a source returns when it found no scheduled jobs. The window
+    /// hides these, so a source with nothing scheduled takes no space.
+    pub placeholder: bool,
 }
 
 impl Job {
@@ -95,6 +98,15 @@ impl Job {
             log_paths: Vec::new(),
             ledger_lines: Vec::new(),
             context: Vec::new(),
+            placeholder: false,
+        }
+    }
+
+    /// The row that says a source has no scheduled jobs, and why.
+    pub fn placeholder(name: impl Into<String>, source: Source) -> Self {
+        Job {
+            placeholder: true,
+            ..Job::new(name, source)
         }
     }
 
@@ -103,6 +115,14 @@ impl Job {
         self.status = status.into();
         self.reason = reason.into();
     }
+}
+
+/// The rows the window shows for one source: real jobs only, in the order given.
+#[must_use]
+pub fn shown(jobs: &[Job], source: Source) -> Vec<&Job> {
+    jobs.iter()
+        .filter(|j| j.source == source && !j.placeholder)
+        .collect()
 }
 
 #[must_use]

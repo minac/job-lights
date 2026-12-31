@@ -228,7 +228,7 @@ pub fn collect_desktop(app_support_dir: &Path) -> Vec<Job> {
         .collect();
     jobs.sort_by(|a, b| a.name.cmp(&b.name));
     if jobs.is_empty() {
-        let mut j = Job::new("Claude desktop tasks", Source::ClaudeDesktop);
+        let mut j = Job::placeholder("Claude desktop tasks", Source::ClaudeDesktop);
         j.set(Light::Grey, "none", "no scheduled-tasks.json lists a task");
         jobs.push(j);
     }
@@ -372,7 +372,7 @@ impl CloudScanner {
 #[must_use]
 pub fn cloud_jobs(snap: Option<&Snapshot>, now: DateTime<Utc>) -> Vec<Job> {
     let Some(snap) = snap else {
-        let mut j = Job::new("Claude cloud tasks", Source::ClaudeCloud);
+        let mut j = Job::placeholder("Claude cloud tasks", Source::ClaudeCloud);
         j.set(
             Light::Grey,
             "not readable",
@@ -382,7 +382,7 @@ pub fn cloud_jobs(snap: Option<&Snapshot>, now: DateTime<Utc>) -> Vec<Job> {
     };
     let when = timefmt::both(snap.ts, now);
     if snap.triggers.is_empty() {
-        let mut j = Job::new("Claude cloud tasks", Source::ClaudeCloud);
+        let mut j = Job::placeholder("Claude cloud tasks", Source::ClaudeCloud);
         j.set(
             Light::Grey,
             "none",

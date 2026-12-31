@@ -244,8 +244,7 @@ impl eframe::App for App {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     for source in Source::ALL {
-                        let rows: Vec<&Job> =
-                            self.jobs.iter().filter(|j| j.source == source).collect();
+                        let rows = model::shown(&self.jobs, source);
                         if rows.is_empty() {
                             continue;
                         }

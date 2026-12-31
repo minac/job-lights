@@ -11,8 +11,9 @@ Each row has a **Copy prompt** button. It copies a prompt for Claude Code with t
 The app works without a config file. Then it shows:
 
 - every plist in `~/Library/LaunchAgents` except `com.apple.*`, with its state from `launchctl list`,
-- the Claude desktop and Claude cloud scheduled tasks,
-- one ChatGPT tasks row.
+- the Claude desktop and Claude cloud scheduled tasks.
+
+A section shows only when it has at least one scheduled job. A source that finds no jobs, or can't read them, takes no space.
 
 To change that, copy `config.example.toml` to `~/.config/job-lights/config.toml`, or point `$JOB_LIGHTS_CONFIG` at another file. Every key is optional, and the example documents each one. The app reads the file once at start, so restart it after an edit. If the file is broken, the app uses the defaults and shows the error in the status bar.
 
@@ -29,8 +30,8 @@ With the file you can:
 - **launchd**: the plists in `agents_dir`, `launchctl list`, and the files that the config names (ledger, outcome logs, heartbeat logs, marker files).
 - **Claude desktop tasks**: `scheduled-tasks.json` and the run records (`local_*.json`) under `~/Library/Application Support/Claude/{claude-code-sessions,local-agent-mode-sessions}/`.
 - **Claude cloud tasks**: there's no documented API for a local app. The app shows the newest output of a `RemoteTrigger list` call that it finds in the local Claude Code transcripts (`<config dir>/projects/*/*.jsonl`), and says how old that snapshot is. The config dir is `claude.config_dir`, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`. An app started from the Dock doesn't see your shell's variables, so set `claude.config_dir` if you use another folder.
-- **ChatGPT tasks**: OpenAI has no public Tasks API. The app only checks whether the ChatGPT app's task cache folder has files, and shows one grey row.
-- **Grok tasks**: one grey row. Grok Tasks (grok.com) and Grok Bot routines run in xAI's cloud, and xAI documents no API that lists them or their runs. The Grok Bot desktop app (`/Applications/Grok Bot.app`) keeps no task list on disk, so the app only checks that `~/Library/Application Support/Grok Bot` exists and puts it in the copy prompt. Run history is only visible in the Grok Bot app and on grok.com.
+- **ChatGPT tasks**: OpenAI has no public Tasks API. The app only checks whether the ChatGPT app's task cache folder has files. It finds no jobs, so the section stays hidden.
+- **Grok tasks**: the section stays hidden, because the app can't list any jobs. Grok Tasks (grok.com) and Grok Bot routines run in xAI's cloud, and xAI documents no API that lists them or their runs. The Grok Bot desktop app (`/Applications/Grok Bot.app`) keeps no task list on disk, so the app only checks that `~/Library/Application Support/Grok Bot` exists and puts it in the copy prompt. Run history is only visible in the Grok Bot app and on grok.com.
 
 ## Light rules
 
